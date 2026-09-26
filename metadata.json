@@ -1,0 +1,6 @@
+{
+  "name": "Tebelopele Digital Health Navigator",
+  "description": "Secure, privacy-first, bilingual health-service navigation for Botswana connecting clients to Tebelopele HIV testing, counselling, and wellness services with emergency safety gates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

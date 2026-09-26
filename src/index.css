@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #16324F;
+    background-color: #F3F1EC;
+  }
+
+  h1, h2, h3, .font-serif-headline {
+    font-family: 'Fraunces', Georgia, serif;
+  }
+
+  /* Accessible visible keyboard focus using primary accent gold/amber */
+  :focus-visible {
+    outline: 2px solid #C68A2E;
+    outline-offset: 2px;
+  }
+}
