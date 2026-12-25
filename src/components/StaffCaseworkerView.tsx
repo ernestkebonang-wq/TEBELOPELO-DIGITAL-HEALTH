@@ -1,6 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { UrgentEscalationRecord, AuditLogEntry, WhatsAppBridgeStatus, Language } from '../types';
 import { UI_TEXT } from '../translations';
+import { useAuth } from '../context/AuthContext';
+import {
+  subscribeToEscalations,
+  subscribeToAuditLogs,
+  acknowledgeEscalation,
+  dispatchEscalationAmbulance,
+  resolveEscalation,
+  saveEscalation,
+  logAuditEvent,
+  fetchMohwDhis2Report,
+  MohwDhis2Report,
+} from '../firebase/service';
 import { 
   AlertTriangle, 
   ShieldCheck, 
@@ -15,40 +27,50 @@ import {
   UserCheck, 
   PlayCircle,
   Ambulance,
-  Lock
+  Lock,
+  X
 } from 'lucide-react';
 
 interface StaffCaseworkerViewProps {
   language: Language;
   onExitStaffMode: () => void;
+  onOpenAuthModal?: () => void;
 }
 
 export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
   language,
   onExitStaffMode,
+  onOpenAuthModal,
 }) => {
   const t = UI_TEXT[language];
+  const { user, isStaff } = useAuth();
 
   const [escalations, setEscalations] = useState<UrgentEscalationRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [whatsAppStatus, setWhatsAppStatus] = useState<WhatsAppBridgeStatus | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [activeTab, setActiveTab] = useState<'queue' | 'audit' | 'simulator' | 'reporting'>('queue');
   const [selectedStaffMember, setSelectedStaffMember] = useState('Sister Boitumelo Modise');
   const [simPhrase, setSimPhrase] = useState('Severe acute chest pain and difficulty breathing');
   const [simLanguage, setSimLanguage] = useState<'en' | 'tn'>('en');
-  const [mohwReport, setMohwReport] = useState<any | null>(null);
+  const [mohwReport, setMohwReport] = useState<MohwDhis2Report | null>(null);
+  const [resolvingEscalationId, setResolvingEscalationId] = useState<string | null>(null);
+  const [resolutionNotes, setResolutionNotes] = useState('Client confirmed linked to emergency clinical care.');
 
-  const fetchMohwReport = async () => {
+  const loadMohwReport = async () => {
+    setActionError(null);
+    if (!isStaff) {
+      setMohwReport(null);
+      return;
+    }
     try {
-      const res = await fetch('/api/reports/mohw-dhis2');
-      if (res.ok) {
-        const data = await res.json();
-        setMohwReport(data);
-      }
+      const report = await fetchMohwDhis2Report();
+      setMohwReport(report);
     } catch (err) {
-      console.error('Failed to fetch MoHW report:', err);
+      console.error('Failed to compute MoHW report from Firestore:', err);
+      setActionError('Unable to load aggregate MoHW report. Please confirm you are signed in as Staff.');
     }
   };
 
@@ -96,96 +118,134 @@ export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const fetchStaffData = async () => {
+  const fetchWhatsAppStatus = async () => {
     setIsLoading(true);
     try {
-      const [escRes, audRes, waRes] = await Promise.all([
-        fetch('/api/escalations'),
-        fetch('/api/audit-logs'),
-        fetch('/api/whatsapp-status'),
-      ]);
-
-      if (escRes.ok) {
-        const data = await escRes.json();
-        setEscalations(data.escalations || []);
-      }
-      if (audRes.ok) {
-        const data = await audRes.json();
-        setAuditLogs(data.auditLogs || []);
-      }
+      const waRes = await fetch('/api/whatsapp-status');
       if (waRes.ok) {
         const data = await waRes.json();
         setWhatsAppStatus(data.status || null);
       }
+      if (activeTab === 'reporting' && isStaff) {
+        await loadMohwReport();
+      }
     } catch (err) {
-      console.error('Failed to fetch caseworker view data:', err);
+      console.error('Failed to fetch WhatsApp bridge status:', err);
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Real-time Firestore listener for escalations
   useEffect(() => {
-    fetchStaffData();
-    const interval = setInterval(fetchStaffData, 5000);
-    return () => clearInterval(interval);
-  }, []);
+    if (!user?.uid) return;
+    const unsubEscalations = subscribeToEscalations(
+      (records) => setEscalations(records),
+      (err) => console.warn('Escalations subscription error:', err)
+    );
+    return () => unsubEscalations();
+  }, [user?.uid]);
+
+  // Real-time Firestore listener for immutable DPA audit logs (staff only)
+  useEffect(() => {
+    if (!user?.uid || !isStaff) {
+      setAuditLogs([]);
+      return;
+    }
+    const unsubAudit = subscribeToAuditLogs(
+      (logs) => setAuditLogs(logs),
+      (err) => console.warn('Audit logs subscription error:', err)
+    );
+    return () => unsubAudit();
+  }, [user?.uid, isStaff]);
+
+  useEffect(() => {
+    fetchWhatsAppStatus();
+  }, [isStaff]);
 
   const handleAcknowledge = async (id: string) => {
+    setActionError(null);
+    if (!isStaff) {
+      setActionError('Sign in with a Staff account to acknowledge urgent escalations.');
+      return;
+    }
     try {
-      const res = await fetch(`/api/escalations/${id}/acknowledge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffName: selectedStaffMember }),
+      const target = escalations.find((e) => e.id === id);
+      const elapsedSec = target ? Math.round((Date.now() - target.slaCreatedAt) / 1000) : 0;
+      await acknowledgeEscalation(id, selectedStaffMember);
+      await logAuditEvent({
+        id: `aud-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        category: 'SAFETY_ESCALATION',
+        dpaComplianceClause: 'Botswana DPA Section 28 - Incident Response Acknowledgment',
+        actor: selectedStaffMember,
+        action: 'Acknowledged Urgent Escalation',
+        details: `Staff member acknowledged incident. SLA response recorded at ${elapsedSec} seconds.`,
       });
-      if (res.ok) {
-        fetchStaffData();
-      }
     } catch (err) {
       console.error(err);
+      setActionError('Failed to acknowledge escalation. Verify your Staff account permissions.');
     }
   };
 
   const handleDispatchAmbulance = async (id: string) => {
+    setActionError(null);
+    if (!isStaff) {
+      setActionError('Sign in with a Staff account to dispatch 997 emergency protocol.');
+      return;
+    }
     try {
-      const res = await fetch(`/api/escalations/${id}/dispatch-ambulance`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          staffName: selectedStaffMember,
-          details: 'Direct dispatch of Botswana Emergency Medical Services (997) initiated by triage nurse.',
-        }),
+      await dispatchEscalationAmbulance(id, selectedStaffMember);
+      await logAuditEvent({
+        id: `aud-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        category: 'SAFETY_ESCALATION',
+        dpaComplianceClause: 'Emergency Medical Dispatch Protocol 997',
+        actor: selectedStaffMember,
+        action: 'Emergency Dispatch Protocol Initiated',
+        details: 'Coordinates emergency response with Botswana Emergency Medical Services (997) and nearest district hospital.',
       });
-      if (res.ok) {
-        fetchStaffData();
-      }
     } catch (err) {
       console.error(err);
+      setActionError('Failed to dispatch 997 protocol. Verify your Staff account permissions.');
     }
   };
 
   const handleResolve = async (id: string) => {
-    const notes = prompt('Enter case resolution notes for Botswana Data Protection Act audit trail:');
-    if (!notes) return;
+    setActionError(null);
+    if (!isStaff) {
+      setActionError('Sign in with a Staff account to resolve and close cases.');
+      return;
+    }
+    setResolutionNotes('Client confirmed linked to emergency clinical care.');
+    setResolvingEscalationId(id);
+  };
 
+  const handleConfirmResolve = async () => {
+    if (!resolvingEscalationId || !resolutionNotes.trim()) return;
+    setActionError(null);
     try {
-      const res = await fetch(`/api/escalations/${id}/resolve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          staffName: selectedStaffMember,
-          resolutionNotes: notes,
-        }),
+      await resolveEscalation(resolvingEscalationId, selectedStaffMember, resolutionNotes.trim());
+      await logAuditEvent({
+        id: `aud-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        category: 'SAFETY_ESCALATION',
+        dpaComplianceClause: 'Botswana DPA Section 28 - Post-Incident Closure',
+        actor: selectedStaffMember,
+        action: 'Escalation Case Resolved & Closed',
+        details: resolutionNotes.trim(),
       });
-      if (res.ok) {
-        fetchStaffData();
-      }
     } catch (err) {
       console.error(err);
+      setActionError('Failed to resolve escalation case. Verify your Staff account permissions.');
+    } finally {
+      setResolvingEscalationId(null);
     }
   };
 
   const handleInjectSimulatedEscalation = async () => {
     if (!simPhrase.trim()) return;
+    setActionError(null);
 
     try {
       const res = await fetch('/api/chat', {
@@ -196,12 +256,36 @@ export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
           language: simLanguage,
         }),
       });
-      if (res.ok) {
-        fetchStaffData();
+      if (res.ok && user?.uid) {
+        const data = await res.json();
+        const escalation: UrgentEscalationRecord = data.escalationRecord || {
+          id: `esc-sim-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          triggerPhrase: simPhrase.slice(0, 120),
+          language: simLanguage,
+          status: 'ALERT_DISPATCHED',
+          flag: '[URGENT_ESCALATION]',
+          assignedStaff: 'Tebelopele Clinical Triage Desk (Nurse On-Duty)',
+          sessionSummary: `[SIMULATED_TEST] High-risk symptom test input: "${simPhrase.slice(0, 80)}"`,
+          slaCreatedAt: Date.now(),
+          slaThresholdMs: 5 * 60 * 1000,
+          channel: 'Web Widget',
+        };
+        await saveEscalation(escalation, user.uid);
+        await logAuditEvent({
+          id: `aud-sim-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          category: 'SAFETY_ESCALATION',
+          dpaComplianceClause: 'Botswana DPA Section 28 - Evaluator Drill Protocol',
+          actor: 'Evaluator / Trainer Console',
+          action: 'Injected Simulated Urgent Escalation Drill',
+          details: 'Evaluator drill initiated to verify 5-minute SLA timer and clinical response procedures.',
+        });
         setActiveTab('queue');
       }
     } catch (err) {
       console.error(err);
+      setActionError('Could not inject simulated escalation drill.');
     }
   };
 
@@ -262,7 +346,7 @@ export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={fetchStaffData}
+            onClick={fetchWhatsAppStatus}
             disabled={isLoading}
             className="px-3 py-1.5 rounded-sm bg-white/10 hover:bg-white/20 text-xs text-white transition-colors flex items-center gap-1.5 cursor-pointer font-medium"
           >
@@ -279,6 +363,39 @@ export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Staff Authentication Gate Notice */}
+      {!isStaff && (
+        <div className="bg-amber-50 border border-amber-300 rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[#C68A2E] shrink-0" />
+            <span>
+              <strong>Staff Sign-In Required:</strong> Sign in with a Staff account to acknowledge/resolve escalations, inspect immutable DPA audit logs, and generate full MoHW DHIS2 returns.
+            </span>
+          </div>
+          {onOpenAuthModal && (
+            <button
+              type="button"
+              onClick={onOpenAuthModal}
+              className="px-3 py-1.5 rounded-sm bg-[#7A1A53] hover:bg-[#E87722] text-white font-semibold cursor-pointer transition-colors"
+            >
+              Sign in as Staff
+            </button>
+          )}
+        </div>
+      )}
+
+      {actionError && (
+        <div className="bg-rose-50 border border-rose-300 rounded-md p-3 flex items-center justify-between gap-2 text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button type="button" onClick={() => setActionError(null)} className="p-0.5 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Metrics Row: Live Queue, SLA Status, WhatsApp Bridge Status, DPA Status */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -365,7 +482,7 @@ export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
           type="button"
           onClick={() => {
             setActiveTab('reporting');
-            fetchMohwReport();
+            loadMohwReport();
           }}
           className={`pb-2 px-1 font-semibold transition-colors cursor-pointer border-b-2 flex items-center gap-1.5 ${
             activeTab === 'reporting'
@@ -525,31 +642,43 @@ export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
             </span>
           </div>
 
-          <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1 text-xs">
-            {auditLogs.map((log) => (
-              <div
-                key={log.id}
-                className="p-3 rounded-sm bg-[#FAF7F5] border border-[#7A1A53]/10 space-y-1"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#222220]/60">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[#7A1A53] font-bold">{log.category}</span>
-                    <span>·</span>
-                    <span className="text-[#E87722] font-semibold">{log.dpaComplianceClause}</span>
+          {!isStaff ? (
+            <div className="p-6 text-center text-xs text-[#222220]/70 bg-[#FAF7F5] rounded-sm border border-[#7A1A53]/15 space-y-2">
+              <Lock className="w-6 h-6 text-[#C68A2E] mx-auto" />
+              <p className="font-semibold text-[#7A1A53]">Restricted to Authorized Clinical Staff</p>
+              <p>Botswana DPA compliance audit logs can only be viewed after signing in with a Staff account.</p>
+            </div>
+          ) : auditLogs.length === 0 ? (
+            <div className="p-6 text-center text-xs text-[#222220]/60 bg-[#FAF7F5] rounded-sm border border-[#7A1A53]/10">
+              No compliance audit events recorded yet. Actions in chat, booking, and triage are logged automatically to Firestore.
+            </div>
+          ) : (
+            <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1 text-xs">
+              {auditLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className="p-3 rounded-sm bg-[#FAF7F5] border border-[#7A1A53]/10 space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#222220]/60">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[#7A1A53] font-bold">{log.category}</span>
+                      <span>·</span>
+                      <span className="text-[#E87722] font-semibold">{log.dpaComplianceClause}</span>
+                    </div>
+                    <span>{new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
                   </div>
-                  <span>{new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+
+                  <p className="font-bold text-[#7A1A53]">
+                    {log.action} <span className="font-normal text-[#222220]/60 text-[11px]">by {log.actor}</span>
+                  </p>
+
+                  <p className="text-[#222220]/75 text-[11px]">
+                    {log.details}
+                  </p>
                 </div>
-
-                <p className="font-bold text-[#7A1A53]">
-                  {log.action} <span className="font-normal text-[#222220]/60 text-[11px]">by {log.actor}</span>
-                </p>
-
-                <p className="text-[#222220]/75 text-[11px]">
-                  {log.details}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -789,6 +918,51 @@ export const StaffCaseworkerView: React.FC<StaffCaseworkerViewProps> = ({
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>10. Botswana Data Protection Act (Part IV Zero-Omang Privacy)</span>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Resolution Notes Modal */}
+      {resolvingEscalationId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-md border border-[#7A1A53]/25 shadow-xl max-w-md w-full p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-[#7A1A53]/10 pb-2">
+              <h4 className="font-bold text-sm text-[#7A1A53]">Resolve & Close Escalation Case</h4>
+              <button
+                type="button"
+                onClick={() => setResolvingEscalationId(null)}
+                className="text-[#222220]/60 hover:text-[#7A1A53] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[#222220]/75">
+              Enter case resolution notes for the immutable Botswana Data Protection Act audit trail:
+            </p>
+            <textarea
+              value={resolutionNotes}
+              onChange={(e) => setResolutionNotes(e.target.value)}
+              rows={3}
+              maxLength={1000}
+              className="w-full p-2.5 border border-[#7A1A53]/20 rounded-sm text-xs focus:outline-hidden focus:border-[#E87722]"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResolvingEscalationId(null)}
+                className="px-3 py-1.5 rounded-sm border border-[#7A1A53]/20 text-[#7A1A53] font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmResolve}
+                disabled={!resolutionNotes.trim()}
+                className="px-4 py-1.5 rounded-sm bg-[#7A1A53] hover:bg-[#E87722] text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                Confirm Closure
+              </button>
             </div>
           </div>
         </div>

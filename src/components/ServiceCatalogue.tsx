@@ -506,9 +506,12 @@ export const ServiceCatalogue: React.FC<ServiceCatalogueProps> = ({
             {/* STATIC REFERENCE IMAGE: Embed WHOLE at full resolution, never cropped */}
             <div className="bg-[#FAF7F5] p-3 rounded-md border border-[#16324F]/15 flex items-center justify-center">
               <img
-                src="/images.jpg"
+                src="/tebelopele-prep-poster.svg"
                 alt="TEBELOPELE_SERVICE_GRAPHIC_1: Injectable PrEP is available at Tebelopele. Long-acting HIV prevention offered at Gaborone, Molepolole, Palapye, Serowe, Letlhakane, Francistown, Maun."
                 className="w-full max-w-xl h-auto object-contain mx-auto rounded-sm"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = '/images.jpg';
+                }}
               />
             </div>
 
@@ -569,9 +572,12 @@ export const ServiceCatalogue: React.FC<ServiceCatalogueProps> = ({
             {/* STATIC REFERENCE IMAGE: Embed WHOLE at full resolution, never cropped */}
             <div className="bg-[#FAF7F5] p-3 rounded-md border border-[#16324F]/15 flex items-center justify-center">
               <img
-                src="/images (5).jpg"
+                src="/tebelopele-health-map.svg"
                 alt="TEBELOPELE_SERVICE_GRAPHIC_2: Know Your Health - Free and confidential health services available at Tebelopele Wellness Center. Services offered: Health screening, Counselling, Testing services across 18 centres in Botswana."
                 className="w-full max-w-xl h-auto object-contain mx-auto rounded-sm"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = '/images (5).jpg';
+                }}
               />
             </div>
 

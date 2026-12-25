@@ -3,6 +3,8 @@ import { ChatMessage, Language, ClinicLocation, ServiceBooking, HealthService, S
 import { UI_TEXT } from '../translations';
 import { TEBELOPELE_CLINICS, TEBELOPELE_SERVICES } from '../data/healthData';
 import { TebelopeleLogo } from './TebelopeleLogo';
+import { useAuth } from '../context/AuthContext';
+import { saveEscalation, logAuditEvent } from '../firebase/service';
 import { Send, Check, Calendar, Phone, MessageCircle, ShieldCheck, ArrowRight, Clock, MapPin, RefreshCw, ChevronRight, Sparkles, FileText } from 'lucide-react';
 
 interface ChatNavigatorProps {
@@ -165,6 +167,7 @@ export const ChatNavigator: React.FC<ChatNavigatorProps> = ({
   externalHandoverTriggered,
 }) => {
   const t = UI_TEXT[language];
+  const { user } = useAuth();
 
   // Sentence case suggestions (no all caps)
   const suggestionsEn = [
@@ -267,6 +270,16 @@ Ga o tlhoke go fa Omang wa gago go tsaya kaelo. Tlhopha tirelo fa tlase go bona 
     };
 
     setMessages((prev) => [...prev, transitionMsg, counselorMsg]);
+
+    logAuditEvent({
+      id: `aud-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      category: 'HUMAN_HANDOVER',
+      dpaComplianceClause: 'Botswana DPA Section 21',
+      actor: 'Client Request',
+      action: 'Human Counselor Handover Initiated',
+      details: 'Client transitioned to Sister Boitumelo Modise (Tebelopele Registered Nurse Counselor).',
+    });
   };
 
   // Dynamically select a service from interactive buttons or chips
@@ -337,6 +350,34 @@ Ga o tlhoke go fa Omang wa gago go tsaya kaelo. Tlhopha tirelo fa tlase go bona 
       });
 
       const data = await response.json();
+
+      // Persist safety escalations and handover events to Firestore
+      if (data.isUrgentEscalation && data.escalationRecord && user?.uid) {
+        try {
+          await saveEscalation(data.escalationRecord, user.uid);
+          await logAuditEvent({
+            id: `aud-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            category: 'SAFETY_ESCALATION',
+            dpaComplianceClause: 'Botswana DPA Section 28 - Safety Safeguard & Emergency Incident Notification',
+            actor: 'Navigator Safety Gate',
+            action: 'Safety Short-Circuit Triggered [URGENT_ESCALATION]',
+            details: 'Acute symptom trigger flagged in session. 5-minute unacknowledged SLA countdown initiated. Mandated 997 response dispatched.',
+          });
+        } catch (err) {
+          console.warn('Failed to persist escalation to Firestore:', err);
+        }
+      } else if (data.isHumanHandover) {
+        logAuditEvent({
+          id: `aud-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          category: 'HUMAN_HANDOVER',
+          dpaComplianceClause: 'Botswana DPA Section 21',
+          actor: 'Client Request',
+          action: 'Human Counselor Handover Initiated',
+          details: 'Client transitioned to Sister Boitumelo Modise (Tebelopele Registered Nurse Counselor).',
+        });
+      }
 
       const newMsgId = 'ast-' + Date.now();
       const assistantMsg: ChatMessage = {
@@ -499,16 +540,6 @@ Ga o tlhoke go fa Omang wa gago go tsaya kaelo. Tlhopha tirelo fa tlase go bona 
     if (onReferralConfirmed) {
       onReferralConfirmed(newReferral);
     }
-
-    try {
-      await fetch('/api/referrals', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newReferral),
-      });
-    } catch {
-      // Offline fallback
-    }
   };
 
   const handleConfirmAppointment = async (messageId: string) => {
@@ -548,17 +579,6 @@ Ga o tlhoke go fa Omang wa gago go tsaya kaelo. Tlhopha tirelo fa tlase go bona 
     }));
 
     onBookingConfirmed(newBooking);
-
-    // Call server to record booking and audit log
-    try {
-      await fetch('/api/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newBooking),
-      });
-    } catch {
-      // Offline fallback
-    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

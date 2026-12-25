@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "User profile record supporting zero-Omang anonymous sessions and verified staff accounts",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["client", "staff", "admin"] },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "isAnonymous": { "type": "boolean" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "tn"] },
+        "email": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "role", "isAnonymous", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Appointment Booking",
+      "description": "Confidential appointment booking compliant with Botswana Data Protection Act",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "referenceCode": { "type": "string", "maxLength": 32 },
+        "serviceId": { "type": "string", "maxLength": 64 },
+        "serviceTitle": { "type": "string", "maxLength": 160 },
+        "clinicId": { "type": "string", "maxLength": 64 },
+        "clinicName": { "type": "string", "maxLength": 160 },
+        "clinicAddress": { "type": "string", "maxLength": 256 },
+        "appointmentDate": { "type": "string", "maxLength": 64 },
+        "timeSlot": { "type": "string", "maxLength": 64 },
+        "clientInitialsOrAlias": { "type": "string", "maxLength": 64 },
+        "contactMethod": { "type": "string", "enum": ["sms", "whatsapp", "call", "anonymous_code"] },
+        "contactValue": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Requested", "Confirmed", "Scheduled", "Rescheduled", "Cancelled", "Completed"] },
+        "rescheduledFrom": { "type": "string", "maxLength": 128 },
+        "cancellationReason": { "type": "string", "maxLength": 256 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "referenceCode", "serviceId", "serviceTitle", "clinicId", "clinicName", "appointmentDate", "timeSlot", "status", "createdAt"]
+    },
+    "Escalation": {
+      "title": "Urgent Clinical Escalation",
+      "description": "Safety escalation record with 5-minute unacknowledged SLA",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "triggerPhrase": { "type": "string", "maxLength": 500 },
+        "language": { "type": "string", "enum": ["en", "tn"] },
+        "status": { "type": "string", "enum": ["ALERT_DISPATCHED", "STAFF_ACKNOWLEDGED", "CLINICAL_DISPATCH", "RESOLVED"] },
+        "flag": { "type": "string", "maxLength": 64 },
+        "assignedStaff": { "type": "string", "maxLength": 128 },
+        "sessionSummary": { "type": "string", "maxLength": 1000 },
+        "resolutionNotes": { "type": "string", "maxLength": 1000 },
+        "slaCreatedAt": { "type": "number" },
+        "slaAcknowledgedAt": { "type": "number" },
+        "slaThresholdMs": { "type": "number" },
+        "channel": { "type": "string", "enum": ["Web Widget", "WhatsApp API Bridge"] },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "timestamp", "triggerPhrase", "language", "status", "flag", "slaCreatedAt", "slaThresholdMs", "channel"]
+    },
+    "Referral": {
+      "title": "Clinical Referral",
+      "description": "Confidential referral linkage for specialized care",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "referralCode": { "type": "string", "maxLength": 64 },
+        "serviceTitle": { "type": "string", "maxLength": 160 },
+        "clinicName": { "type": "string", "maxLength": 160 },
+        "clinicAddress": { "type": "string", "maxLength": 256 },
+        "issuedDate": { "type": "string", "maxLength": 64 },
+        "validUntil": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Active", "Redeemed", "Pending", "Expired"] },
+        "referralType": { "type": "string", "enum": ["Clinical Linkage", "Lab Fast-Track", "Specialist Consultation"] }
+      },
+      "required": ["id", "userId", "referralCode", "serviceTitle", "clinicName", "issuedDate", "validUntil", "status"]
+    },
+    "AuditLog": {
+      "title": "Compliance Audit Log",
+      "description": "Botswana DPA Section 16 & 28 verifiable immutable event log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["SAFETY_ESCALATION", "DATA_PROTECTION", "HUMAN_HANDOVER", "APPOINTMENT"] },
+        "dpaComplianceClause": { "type": "string", "maxLength": 256 },
+        "actor": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "userId", "timestamp", "category", "dpaComplianceClause", "actor", "action", "details"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile mapping auth uid to app roles and settings"
+    },
+    "/appointments/{appointmentId}": {
+      "schema": "Appointment",
+      "description": "Confidential client appointment records"
+    },
+    "/escalations/{escalationId}": {
+      "schema": "Escalation",
+      "description": "Urgent triage records with 5-minute SLA tracking"
+    },
+    "/referrals/{referralId}": {
+      "schema": "Referral",
+      "description": "Client clinical service referrals"
+    },
+    "/auditLogs/{auditId}": {
+      "schema": "AuditLog",
+      "description": "Immutable compliance logs adhering to Botswana Data Protection Act"
+    }
+  }
+}

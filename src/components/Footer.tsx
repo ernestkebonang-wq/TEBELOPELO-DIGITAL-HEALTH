@@ -37,14 +37,22 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
 
             {onNavigateToTab && (
-              <div className="pt-1">
+              <div className="pt-1 flex flex-col gap-1.5">
                 <button
                   type="button"
                   onClick={() => onNavigateToTab('about')}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#16324F] hover:text-[#C68A2E] underline underline-offset-2 cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#16324F] hover:text-[#C68A2E] underline underline-offset-2 cursor-pointer transition-colors text-left"
                 >
                   <Award className="w-3.5 h-3.5 text-[#C68A2E]" />
                   <span>About Tebelopele (20+ Years Heritage)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateToTab('proposal')}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#16324F] hover:text-[#C68A2E] underline underline-offset-2 cursor-pointer transition-colors text-left"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#C68A2E]" />
+                  <span>RFP Tender Proposal Dossier (Oct 2026)</span>
                 </button>
               </div>
             )}

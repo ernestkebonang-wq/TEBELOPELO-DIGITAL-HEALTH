@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Language, NavTab, AppMode, ServiceBooking, ServiceReferral, HealthService, ClinicLocation } from './types';
+import { 
+  Language, 
+  NavTab, 
+  AppMode, 
+  ServiceBooking, 
+  ServiceReferral, 
+  HealthService, 
+  ClinicLocation 
+} from './types';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { ChatNavigator } from './components/ChatNavigator';
@@ -8,12 +17,24 @@ import { AppointmentsView } from './components/AppointmentsView';
 import { ProfileView } from './components/ProfileView';
 import { StaffCaseworkerView } from './components/StaffCaseworkerView';
 import { AboutTebelopeleView } from './components/AboutTebelopeleView';
+import { ProposalSubmissionView } from './components/ProposalSubmissionView';
 import { AppointmentNotificationBanner, isAppointmentWithin24Hours } from './components/AppointmentNotificationBanner';
 import { AppointmentToastNotification } from './components/AppointmentToastNotification';
 import { BookingModal } from './components/BookingModal';
 import { EmergencyNumbersModal } from './components/EmergencyNumbersModal';
+import { AuthModal } from './components/AuthModal';
+import { 
+  subscribeToAppointments, 
+  subscribeToReferrals, 
+  subscribeToEscalations,
+  saveAppointment, 
+  updateAppointment, 
+  saveReferral,
+  logAuditEvent
+} from './firebase/service';
 
-export default function App() {
+function AppContent() {
+  const { user, profile, isStaff } = useAuth();
   const [language, setLanguage] = useState<Language>('en');
   const [activeTab, setActiveTab] = useState<NavTab>('chat');
   const [appMode, setAppMode] = useState<AppMode>('client');
@@ -21,13 +42,14 @@ export default function App() {
   // Modals & Triggers
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [preselectedServiceId, setPreselectedServiceId] = useState<string | undefined>(undefined);
   const [preselectedClinicId, setPreselectedClinicId] = useState<string | undefined>(undefined);
   const [externalHandoverTriggered, setExternalHandoverTriggered] = useState(false);
   const [unacknowledgedCount, setUnacknowledgedCount] = useState<number>(0);
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
 
-  // User's appointments and referrals
+  // Default seed appointments & referrals
   const [appointments, setAppointments] = useState<ServiceBooking[]>([
     {
       id: 'demo-b-1',
@@ -60,38 +82,109 @@ export default function App() {
     },
   ]);
 
-  // Poll for escalations count
-  const pollEscalationStats = async () => {
-    try {
-      const res = await fetch('/api/escalations');
-      if (res.ok) {
-        const data = await res.json();
-        const unack = (data.escalations || []).filter((e: any) => e.status === 'ALERT_DISPATCHED').length;
-        setUnacknowledgedCount(unack);
+  // Sync language with user profile preference if set
+  useEffect(() => {
+    if (profile?.preferredLanguage) {
+      setLanguage(profile.preferredLanguage);
+    }
+  }, [profile?.preferredLanguage]);
+
+  // Real-time Firestore sync for appointments and referrals
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    const unsubAppointments = subscribeToAppointments(user.uid, isStaff, (firebaseAppointments) => {
+      if (firebaseAppointments.length > 0) {
+        setAppointments(firebaseAppointments);
       }
-    } catch {
-      // Ignore in offline mode
+    });
+
+    const unsubReferrals = subscribeToReferrals(user.uid, isStaff, (firebaseReferrals) => {
+      if (firebaseReferrals.length > 0) {
+        setReferrals(firebaseReferrals);
+      }
+    });
+
+    return () => {
+      unsubAppointments();
+      unsubReferrals();
+    };
+  }, [user?.uid, isStaff]);
+
+  // Real-time Firestore listener for unacknowledged escalations badge
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsubEscalations = subscribeToEscalations((records) => {
+      const unack = records.filter((e) => e.status === 'ALERT_DISPATCHED').length;
+      setUnacknowledgedCount(unack);
+    });
+    return () => unsubEscalations();
+  }, [user?.uid]);
+
+  const handleBookingConfirmed = async (newBooking: ServiceBooking) => {
+    setAppointments((prev) => [newBooking, ...prev]);
+    if (user?.uid) {
+      try {
+        await saveAppointment(newBooking, user.uid);
+        await logAuditEvent({
+          id: `aud-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          category: 'APPOINTMENT',
+          dpaComplianceClause: 'Botswana DPA Part IV Section 21 - Purpose Limitation & Consent',
+          actor: 'Client Booking Engine',
+          action: `Confirmed Appointment ${newBooking.referenceCode}`,
+          details: `Booking logged for ${newBooking.serviceTitle} at ${newBooking.clinicName}. No Omang collected.`,
+        });
+      } catch (err) {
+        console.warn('Could not sync booking to Firestore:', err);
+      }
     }
   };
 
-  useEffect(() => {
-    pollEscalationStats();
-    const timer = setInterval(pollEscalationStats, 6000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const handleBookingConfirmed = (newBooking: ServiceBooking) => {
-    setAppointments((prev) => [newBooking, ...prev]);
-  };
-
-  const handleUpdateAppointment = (updatedBooking: ServiceBooking) => {
+  const handleUpdateAppointment = async (updatedBooking: ServiceBooking) => {
     setAppointments((prev) =>
       prev.map((b) => (b.id === updatedBooking.id ? updatedBooking : b))
     );
+    try {
+      await updateAppointment(updatedBooking.id, updatedBooking);
+      await logAuditEvent({
+        id: `aud-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        category: 'APPOINTMENT',
+        dpaComplianceClause: 'Botswana DPA Part IV Section 21 - Purpose Limitation & Consent',
+        actor: 'Client Booking Engine',
+        action:
+          updatedBooking.status === 'Cancelled'
+            ? `Cancelled Appointment ${updatedBooking.referenceCode}`
+            : `Rescheduled Appointment ${updatedBooking.referenceCode}`,
+        details:
+          updatedBooking.status === 'Cancelled'
+            ? `Client cancelled appointment (${updatedBooking.serviceTitle} at ${updatedBooking.clinicName}). Reason: ${updatedBooking.cancellationReason || 'Client schedule conflict'}.`
+            : `Appointment updated to ${updatedBooking.appointmentDate} (${updatedBooking.timeSlot}) at ${updatedBooking.clinicName}.`,
+      });
+    } catch (err) {
+      console.warn('Could not sync updated appointment to Firestore:', err);
+    }
   };
 
-  const handleReferralConfirmed = (newReferral: ServiceReferral) => {
+  const handleReferralConfirmed = async (newReferral: ServiceReferral) => {
     setReferrals((prev) => [newReferral, ...prev]);
+    if (user?.uid) {
+      try {
+        await saveReferral(newReferral, user.uid);
+        await logAuditEvent({
+          id: `aud-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          category: 'APPOINTMENT',
+          dpaComplianceClause: 'Botswana DPA Part IV Section 21 - Purpose Limitation & Consent',
+          actor: 'Client Navigation Referral Engine',
+          action: `Issued Clinical Referral ${newReferral.referralCode}`,
+          details: `Referral issued for ${newReferral.serviceTitle} at ${newReferral.clinicName}. No Omang required.`,
+        });
+      } catch (err) {
+        console.warn('Could not sync referral to Firestore:', err);
+      }
+    }
   };
 
   const handleOpenBookingWithService = (service: HealthService) => {
@@ -114,7 +207,6 @@ export default function App() {
   };
 
   const handleQuickExit = () => {
-    // Navigate away immediately with NO confirmation dialog
     try {
       window.location.replace('https://www.google.com');
     } catch {
@@ -133,7 +225,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F3F1EC] text-[#16324F] flex flex-col font-sans selection:bg-[#16324F] selection:text-white">
-      {/* 1. Header: Authentic Tebelopele Logo, Primary Interface Palette, Nav tabs, dual-mode toggle */}
+      {/* 1. Header: Authentic Tebelopele Logo, Primary Interface Palette, Nav tabs, dual-mode toggle, Auth modal */}
       <Header
         language={language}
         onLanguageChange={setLanguage}
@@ -146,6 +238,7 @@ export default function App() {
         onToggleAppMode={() => setAppMode((prev) => (prev === 'client' ? 'staff' : 'client'))}
         onOpenHandover={handleTalkToPerson}
         onOpenEmergencyModal={() => setIsEmergencyModalOpen(true)}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onQuickExit={handleQuickExit}
         unacknowledgedEscalationsCount={unacknowledgedCount}
         hasAppointmentWithin24Hours={Boolean(upcomingWithin24HoursGlobal)}
@@ -158,6 +251,7 @@ export default function App() {
           <StaffCaseworkerView
             language={language}
             onExitStaffMode={() => setAppMode('client')}
+            onOpenAuthModal={() => setIsAuthModalOpen(true)}
           />
         ) : (
           <>
@@ -219,6 +313,10 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'proposal' && (
+              <ProposalSubmissionView language={language} />
+            )}
+
             {activeTab === 'profile' && (
               <ProfileView
                 language={language}
@@ -258,7 +356,14 @@ export default function App() {
         onBookingComplete={handleBookingConfirmed}
       />
 
-      {/* 6. 30-Minute Non-blocking Push Toast Notification System */}
+      {/* 6. Firebase Auth Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        language={language}
+      />
+
+      {/* 7. 30-Minute Non-blocking Push Toast Notification System */}
       <AppointmentToastNotification
         language={language}
         appointments={appointments}
@@ -268,5 +373,13 @@ export default function App() {
         }}
       />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }

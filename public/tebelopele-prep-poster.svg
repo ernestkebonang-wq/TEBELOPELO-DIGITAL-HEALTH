@@ -1,0 +1,65 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 800' width='800' height='800'>
+  <rect width='100%' height='100%' fill='#FBF9F7'/>
+  <!-- Tebelopele Sunburst Logo at Top Right -->
+  <g transform='translate(640, 60)'>
+    <path d='M0,35 A35,35 0 0,1 70,35 Z' fill='#E87722'/>
+    <!-- Rays -->
+    <path d='M-10,30 L-22,28 M0,18 L-12,10 M15,8 L7,-4 M35,5 L35,-10 M55,8 L63,-4 M70,18 L82,10 M80,30 L92,28' stroke='#FABE28' stroke-width='4' stroke-linecap='round'/>
+    <text x='35' y='55' font-family='sans-serif' font-size='11' font-weight='bold' fill='#7A1A53' text-anchor='middle' letter-spacing='2'>TEBELOPELE</text>
+  </g>
+
+  <!-- Main Headline -->
+  <text x='400' y='190' font-family='sans-serif' font-size='38' font-weight='900' fill='#D9531E' text-anchor='middle' letter-spacing='1'>DID YOU KNOW?</text>
+  <text x='400' y='245' font-family='sans-serif' font-size='44' font-weight='900' fill='#16324F' text-anchor='middle' letter-spacing='0.5'>INJECTABLE</text>
+  <text x='400' y='300' font-family='sans-serif' font-size='38' font-weight='900' fill='#16324F' text-anchor='middle'>PREP IS AVAILABLE AT</text>
+  <text x='400' y='350' font-family='sans-serif' font-size='36' font-weight='900' fill='#16324F' text-anchor='middle'>TEBELOPELE!</text>
+
+  <!-- Orange Geometric Frame -->
+  <path d='M 40,490 L 760,490' stroke='#E87722' stroke-width='4' fill='none'/>
+  <path d='M 760,490 Q 770,550 720,620 L 40,620' stroke='#E87722' stroke-width='4' fill='none' stroke-dasharray='10 5'/>
+
+  <!-- Left info text -->
+  <g transform='translate(70, 520)'>
+    <text x='0' y='0' font-family='sans-serif' font-size='18' font-weight='bold' fill='#16324F'>Long-acting HIV</text>
+    <text x='0' y='25' font-family='sans-serif' font-size='18' font-weight='bold' fill='#16324F'>prevention is offered</text>
+    <text x='0' y='50' font-family='sans-serif' font-size='18' font-weight='bold' fill='#16324F'>at selected centres:</text>
+  </g>
+
+  <!-- Syringe illustration -->
+  <g transform='translate(400, 480)'>
+    <!-- Syringe barrel -->
+    <rect x='-10' y='-80' width='20' height='120' rx='3' fill='#FFFFFF' stroke='#16324F' stroke-width='3'/>
+    <!-- Liquid -->
+    <rect x='-8' y='-30' width='16' height='68' fill='#1FA2B8' opacity='0.85'/>
+    <!-- Measurement lines -->
+    <line x1='-8' y1='-20' x2='-2' y2='-20' stroke='#16324F' stroke-width='2'/>
+    <line x1='-8' y1='-5' x2='-2' y2='-5' stroke='#16324F' stroke-width='2'/>
+    <line x1='-8' y1='10' x2='-2' y2='10' stroke='#16324F' stroke-width='2'/>
+    <line x1='-8' y1='25' x2='-2' y2='25' stroke='#16324F' stroke-width='2'/>
+    <!-- Plunger -->
+    <rect x='-4' y='40' width='8' height='50' fill='#A0AEC0'/>
+    <rect x='-14' y='90' width='28' height='6' rx='2' fill='#718096'/>
+    <!-- Needle hub and needle -->
+    <polygon points='-6,-80 6,-80 3,-95 -3,-95' fill='#E87722'/>
+    <line x1='0' y1='-95' x2='0' y2='-145' stroke='#CBD5E0' stroke-width='2.5'/>
+    <!-- Gloved Hand silhouette -->
+    <path d='M -80,100 Q -40,30 0,60 Q 40,80 80,140 L 40,190 L -60,180 Z' fill='#3182CE' opacity='0.75'/>
+  </g>
+
+  <!-- Rollout Centers List -->
+  <g transform='translate(540, 490)'>
+    <g transform='translate(0, 0)'><circle cx='8' cy='-4' r='4' fill='#E87722'/><text x='20' y='0' font-family='sans-serif' font-size='16' font-weight='600' fill='#16324F'>Gaborone</text></g>
+    <g transform='translate(0, 24)'><circle cx='8' cy='-4' r='4' fill='#E87722'/><text x='20' y='0' font-family='sans-serif' font-size='16' font-weight='600' fill='#16324F'>Molepolole</text></g>
+    <g transform='translate(0, 48)'><circle cx='8' cy='-4' r='4' fill='#E87722'/><text x='20' y='0' font-family='sans-serif' font-size='16' font-weight='600' fill='#16324F'>Palapye</text></g>
+    <g transform='translate(0, 72)'><circle cx='8' cy='-4' r='4' fill='#E87722'/><text x='20' y='0' font-family='sans-serif' font-size='16' font-weight='600' fill='#16324F'>Serowe</text></g>
+    <g transform='translate(0, 96)'><circle cx='8' cy='-4' r='4' fill='#E87722'/><text x='20' y='0' font-family='sans-serif' font-size='16' font-weight='600' fill='#16324F'>Letlhakane</text></g>
+    <g transform='translate(0, 120)'><circle cx='8' cy='-4' r='4' fill='#E87722'/><text x='20' y='0' font-family='sans-serif' font-size='16' font-weight='600' fill='#16324F'>Francistown</text></g>
+    <g transform='translate(0, 144)'><circle cx='8' cy='-4' r='4' fill='#E87722'/><text x='20' y='0' font-family='sans-serif' font-size='16' font-weight='600' fill='#16324F'>Maun</text></g>
+  </g>
+
+  <!-- Bottom Brand Footer -->
+  <g transform='translate(60, 740)'>
+    <text x='0' y='0' font-family='sans-serif' font-size='15' font-weight='bold' fill='#7A1A53'>Wellness for All. Then, Now, Always.</text>
+    <text x='680' y='0' font-family='sans-serif' font-size='15' font-weight='bold' fill='#16324F' text-anchor='end'>www.tebelopele.org.bw</text>
+  </g>
+</svg>

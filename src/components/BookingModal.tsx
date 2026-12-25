@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Language, ServiceBooking } from '../types';
 import { TEBELOPELE_SERVICES, TEBELOPELE_CLINICS } from '../data/healthData';
 import { UI_TEXT } from '../translations';
+import { useAuth } from '../context/AuthContext';
 import { X, Calendar, Check, Copy, ShieldCheck } from 'lucide-react';
 
 interface BookingModalProps {
@@ -22,6 +23,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onBookingComplete,
 }) => {
   const t = UI_TEXT[language];
+  const { user } = useAuth();
 
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
     initialServiceId || TEBELOPELE_SERVICES[0].id
@@ -49,6 +51,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     const newBooking: ServiceBooking = {
       id: 'bk-' + Date.now(),
+      userId: user?.uid,
       referenceCode: `TB-${Math.floor(1000 + Math.random() * 9000)}`,
       serviceId: selectedServiceId,
       serviceTitle: language === 'en' ? srv?.titleEn || 'HIV Consultation' : srv?.titleTn || 'Titeko ya HIV',
@@ -62,16 +65,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       status: 'Confirmed',
       createdAt: new Date().toISOString(),
     };
-
-    try {
-      await fetch('/api/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newBooking),
-      });
-    } catch {
-      // Local fallback
-    }
 
     setConfirmedBooking(newBooking);
     if (onBookingComplete) onBookingComplete(newBooking);
@@ -92,57 +85,57 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#7A1A53]/30 backdrop-blur-xs">
-      <div className="bg-white w-full max-w-lg rounded-md border border-[#7A1A53]/25 shadow-xl p-5 sm:p-6 space-y-4 text-[#222220]">
-        <div className="flex items-center justify-between border-b border-[#7A1A53]/15 pb-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+      <div className="bg-white w-full max-w-lg rounded-lg border border-[#16324F]/20 shadow-xl p-5 sm:p-6 space-y-4 text-[#16324F]">
+        <div className="flex items-center justify-between border-b border-[#16324F]/10 pb-3">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-sm bg-[#7A1A53]/10 flex items-center justify-center text-[#7A1A53]">
-              <Calendar className="w-4 h-4 text-[#E87722]" />
+            <div className="w-8 h-8 rounded bg-[#16324F]/10 flex items-center justify-center text-[#16324F]">
+              <Calendar className="w-4 h-4 text-[#C68A2E]" />
             </div>
-            <h3 className="font-serif-headline text-base font-bold text-[#7A1A53]">
+            <h3 className="font-serif text-base font-bold text-[#16324F]">
               {language === 'en' ? 'Book a confidential visit' : 'Rulaganya nako ya sephiri'}
             </h3>
           </div>
           <button
             type="button"
             onClick={handleClose}
-            className="p-1 rounded text-[#222220]/60 hover:text-[#7A1A53] transition-colors cursor-pointer"
+            className="p-1 rounded text-gray-500 hover:text-[#16324F] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {confirmedBooking ? (
-          <div className="bg-[#FAF7F5] p-5 rounded-md border border-[#7A1A53]/15 text-center space-y-3">
-            <div className="w-10 h-10 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto my-1">
-              <Check className="w-5 h-5 text-emerald-700" />
+          <div className="bg-[#F3F1EC] p-5 rounded-lg border border-[#16324F]/15 text-center space-y-3">
+            <div className="w-12 h-12 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-700 flex items-center justify-center mx-auto my-1">
+              <Check className="w-6 h-6 text-emerald-700" />
             </div>
 
-            <h4 className="font-serif-headline text-lg font-bold text-[#7A1A53]">
+            <h4 className="font-serif text-lg font-bold text-[#16324F]">
               {t.confirmedBookingBanner}
             </h4>
 
-            <p className="text-xs text-[#222220]/75">
+            <p className="text-xs text-gray-700">
               {language === 'en'
-                ? 'Your appointment has been registered with the reception desk.'
-                : 'Puisano ya gago e rulagantswe sentle.'}
+                ? 'Your appointment has been registered with the reception desk and synced to Firestore.'
+                : 'Puisano ya gago e rulagantswe sentle mo polokelong ya Firestore.'}
             </p>
 
-            <div className="p-3 bg-white rounded-md border border-[#7A1A53]/20 max-w-xs mx-auto shadow-2xs">
-              <span className="text-[11px] text-[#222220]/60 block mb-1">
+            <div className="p-3 bg-white rounded-md border border-[#16324F]/20 max-w-xs mx-auto shadow-2xs">
+              <span className="text-[11px] text-gray-500 block mb-1">
                 {t.referenceCodeLabel}:
               </span>
-              <div className="font-mono font-bold text-xl text-[#7A1A53] tracking-widest">
+              <div className="font-mono font-bold text-2xl text-[#16324F] tracking-widest">
                 {confirmedBooking.referenceCode}
               </div>
             </div>
 
-            <div className="text-xs text-[#222220]/80 space-y-0.5 pt-1">
-              <p className="font-bold text-[#7A1A53]">{confirmedBooking.clinicName}</p>
+            <div className="text-xs text-gray-700 space-y-0.5 pt-1">
+              <p className="font-bold text-[#16324F]">{confirmedBooking.clinicName}</p>
               <p>{confirmedBooking.appointmentDate} · {confirmedBooking.timeSlot}</p>
             </div>
 
-            <p className="text-[11px] text-[#222220]/60">
+            <p className="text-[11px] text-gray-500">
               {t.confirmedDividerNote}
             </p>
 
@@ -150,15 +143,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <button
                 type="button"
                 onClick={copyCode}
-                className="px-3 py-1.5 rounded-sm border border-[#7A1A53]/25 text-xs font-semibold text-[#7A1A53] hover:bg-[#7A1A53]/5 flex items-center gap-1 cursor-pointer"
+                className="px-3.5 py-1.5 rounded border border-[#16324F]/25 text-xs font-semibold text-[#16324F] hover:bg-[#16324F]/5 flex items-center gap-1.5 cursor-pointer"
               >
-                {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-[#C68A2E]" />}
                 <span>{copiedCode ? 'Copied' : 'Copy code'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-1.5 rounded-sm bg-[#7A1A53] text-white text-xs font-semibold hover:bg-[#E87722] transition-colors cursor-pointer shadow-2xs"
+                className="px-5 py-1.5 rounded bg-[#16324F] hover:bg-[#1f4268] text-white text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
               >
                 Done
               </button>
@@ -167,13 +160,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         ) : (
           <form onSubmit={handleBookingSubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-[#7A1A53] mb-1">
+              <label className="block text-xs font-semibold text-[#16324F] mb-1">
                 {language === 'en' ? 'Health service' : 'Tirelo ya botsogo'}
               </label>
               <select
                 value={selectedServiceId}
                 onChange={(e) => setSelectedServiceId(e.target.value)}
-                className="w-full text-xs rounded-sm border border-[#7A1A53]/20 p-2.5 bg-white text-[#222220] focus:outline-hidden focus:border-[#E87722]"
+                className="w-full text-xs rounded border border-[#16324F]/20 p-2.5 bg-white text-gray-900 focus:outline-hidden focus:border-[#16324F]"
               >
                 {TEBELOPELE_SERVICES.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -184,13 +177,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#7A1A53] mb-1">
+              <label className="block text-xs font-semibold text-[#16324F] mb-1">
                 {language === 'en' ? 'Tebelopele centre' : 'Lefelo la Tebelopele'}
               </label>
               <select
                 value={selectedClinicId}
                 onChange={(e) => setSelectedClinicId(e.target.value)}
-                className="w-full text-xs rounded-sm border border-[#7A1A53]/20 p-2.5 bg-white text-[#222220] focus:outline-hidden focus:border-[#E87722]"
+                className="w-full text-xs rounded border border-[#16324F]/20 p-2.5 bg-white text-gray-900 focus:outline-hidden focus:border-[#16324F]"
               >
                 {TEBELOPELE_CLINICS.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -202,13 +195,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#7A1A53] mb-1">
+                <label className="block text-xs font-semibold text-[#16324F] mb-1">
                   {language === 'en' ? 'Preferred day' : 'Letsatsi'}
                 </label>
                 <select
                   value={appointmentDate}
                   onChange={(e) => setAppointmentDate(e.target.value)}
-                  className="w-full text-xs rounded-sm border border-[#7A1A53]/20 p-2.5 bg-white text-[#222220] focus:outline-hidden focus:border-[#E87722]"
+                  className="w-full text-xs rounded border border-[#16324F]/20 p-2.5 bg-white text-gray-900 focus:outline-hidden focus:border-[#16324F]"
                 >
                   <option value="Tomorrow">Tomorrow</option>
                   <option value="This Friday">This Friday</option>
@@ -218,13 +211,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#7A1A53] mb-1">
+                <label className="block text-xs font-semibold text-[#16324F] mb-1">
                   {language === 'en' ? 'Time slot' : 'Nako'}
                 </label>
                 <select
                   value={timeSlot}
                   onChange={(e) => setTimeSlot(e.target.value)}
-                  className="w-full text-xs rounded-sm border border-[#7A1A53]/20 p-2.5 bg-white text-[#222220] focus:outline-hidden focus:border-[#E87722]"
+                  className="w-full text-xs rounded border border-[#16324F]/20 p-2.5 bg-white text-gray-900 focus:outline-hidden focus:border-[#16324F]"
                 >
                   {timeSlots.map((s) => (
                     <option key={s} value={s}>
@@ -236,7 +229,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#7A1A53] mb-1">
+              <label className="block text-xs font-semibold text-[#16324F] mb-1">
                 {language === 'en' ? 'Name or alias (optional)' : 'Leina kgotsa leina la sephiri'}
               </label>
               <input
@@ -244,27 +237,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 value={alias}
                 onChange={(e) => setAlias(e.target.value)}
                 placeholder="e.g. Neo K. (or leave blank for total anonymity)"
-                className="w-full text-xs rounded-sm border border-[#7A1A53]/20 p-2.5 bg-white text-[#222220] placeholder:text-[#222220]/40 focus:outline-hidden focus:border-[#E87722]"
+                className="w-full text-xs rounded border border-[#16324F]/20 p-2.5 bg-white text-gray-900 placeholder:text-gray-400 focus:outline-hidden focus:border-[#16324F]"
               />
             </div>
 
-            <div className="flex items-center gap-1.5 text-[11px] text-[#7A1A53] font-medium pt-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#E87722]" />
-              <span>Botswana Data Protection Act · No Omang required</span>
+            <div className="flex items-center gap-1.5 text-[11px] text-[#16324F] font-medium pt-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#C68A2E]" />
+              <span>Botswana Data Protection Act · Zero Omang Required · Firestore Encrypted</span>
             </div>
 
-            <div className="pt-2 border-t border-[#7A1A53]/15 flex items-center justify-end gap-2">
+            <div className="pt-2 border-t border-[#16324F]/10 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3 py-1.5 text-xs text-[#222220]/70 hover:text-[#7A1A53] cursor-pointer"
+                className="px-3 py-1.5 text-xs text-gray-600 hover:text-[#16324F] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-2 rounded-sm bg-[#E87722] hover:bg-[#d06416] text-white text-xs font-bold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#E87722] focus-visible:outline-none shadow-xs"
+                className="px-4 py-2 rounded bg-[#16324F] hover:bg-[#1f4268] text-white text-xs font-bold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#C68A2E] shadow-xs"
               >
                 {language === 'en' ? 'Confirm visit' : 'Netefatsa nako'}
               </button>

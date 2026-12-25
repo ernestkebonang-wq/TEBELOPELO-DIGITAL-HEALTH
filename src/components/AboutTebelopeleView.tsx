@@ -523,15 +523,18 @@ export const AboutTebelopeleView: React.FC<AboutTebelopeleViewProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-              {/* TEBELOPELE_EVENT_PHOTO_1: images (3).jpg */}
+              {/* TEBELOPELE_EVENT_PHOTO_1: tebelopele-event-milestone.svg */}
               <div className="space-y-3 bg-white p-4 rounded-md border border-[#E87722]/20 shadow-2xs flex flex-col justify-between">
                 <div className="space-y-2">
                   <div className="overflow-hidden rounded-sm border border-[#E87722]/30 bg-[#FAF7F5]">
                     <img
-                      src="/images (3).jpg"
+                      src="/tebelopele-event-milestone.svg"
                       alt="Tebelopele 20-Year Milestone & Leadership Launch"
                       className="w-full h-56 object-cover"
                       loading="lazy"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images (3).jpg';
+                      }}
                     />
                   </div>
                   <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#E87722] uppercase tracking-wider pt-1">
@@ -550,15 +553,18 @@ export const AboutTebelopeleView: React.FC<AboutTebelopeleViewProps> = ({
                 </div>
               </div>
 
-              {/* TEBELOPELE_EVENT_PHOTO_2: images (6).jpg */}
+              {/* TEBELOPELE_EVENT_PHOTO_2: tebelopele-clinical-outreach.svg */}
               <div className="space-y-3 bg-white p-4 rounded-md border border-[#E87722]/20 shadow-2xs flex flex-col justify-between">
                 <div className="space-y-2">
                   <div className="overflow-hidden rounded-sm border border-[#E87722]/30 bg-[#FAF7F5]">
                     <img
-                      src="/images (6).jpg"
+                      src="/tebelopele-clinical-outreach.svg"
                       alt="Tebelopele Clinical Outreach & Healthcare Worker Engagement"
                       className="w-full h-56 object-cover"
                       loading="lazy"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images (6).jpg';
+                      }}
                     />
                   </div>
                   <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#E87722] uppercase tracking-wider pt-1">
@@ -577,15 +583,18 @@ export const AboutTebelopeleView: React.FC<AboutTebelopeleViewProps> = ({
                 </div>
               </div>
 
-              {/* TEBELOPELE_EVENT_PHOTO_3: images (7).jpg */}
+              {/* TEBELOPELE_EVENT_PHOTO_3: tebelopele-mobile-clinic.svg */}
               <div className="space-y-3 bg-white p-4 rounded-md border border-[#E87722]/20 shadow-2xs flex flex-col justify-between">
                 <div className="space-y-2">
                   <div className="overflow-hidden rounded-sm border border-[#E87722]/30 bg-[#FAF7F5]">
                     <img
-                      src="/images (7).jpg"
+                      src="/tebelopele-mobile-clinic.svg"
                       alt="Tebelopele Community Mobile Service Delivery & Confidential Consultation"
                       className="w-full h-56 object-cover"
                       loading="lazy"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images (7).jpg';
+                      }}
                     />
                   </div>
                   <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#E87722] uppercase tracking-wider pt-1">

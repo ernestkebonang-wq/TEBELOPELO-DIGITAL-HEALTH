@@ -85,37 +85,6 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     };
 
     try {
-      const res = await fetch(`/api/appointments/${reschedulingBooking.id}/reschedule`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          appointmentDate: rescheduleDate,
-          timeSlot: rescheduleSlot,
-          clinicId: clinic.id,
-          clinicName: clinic.name,
-          clinicAddress: clinic.address,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (onUpdateAppointment && data.booking) {
-          onUpdateAppointment(data.booking);
-        }
-      } else {
-        const updated: ServiceBooking = {
-          ...reschedulingBooking,
-          status: 'Rescheduled',
-          rescheduledFrom: `${reschedulingBooking.appointmentDate} (${reschedulingBooking.timeSlot})`,
-          appointmentDate: rescheduleDate,
-          timeSlot: rescheduleSlot,
-          clinicId: clinic.id,
-          clinicName: clinic.name,
-          clinicAddress: clinic.address,
-        };
-        onUpdateAppointment?.(updated);
-      }
-    } catch {
       const updated: ServiceBooking = {
         ...reschedulingBooking,
         status: 'Rescheduled',
@@ -126,7 +95,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         clinicName: clinic.name,
         clinicAddress: clinic.address,
       };
-      onUpdateAppointment?.(updated);
+      await onUpdateAppointment?.(updated);
     } finally {
       setIsSubmittingReschedule(false);
       setReschedulingBooking(null);
@@ -138,32 +107,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     setIsSubmittingCancel(true);
 
     try {
-      const res = await fetch(`/api/appointments/${cancellingBooking.id}/cancel`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: cancelReason }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (onUpdateAppointment && data.booking) {
-          onUpdateAppointment(data.booking);
-        }
-      } else {
-        const updated: ServiceBooking = {
-          ...cancellingBooking,
-          status: 'Cancelled',
-          cancellationReason: cancelReason,
-        };
-        onUpdateAppointment?.(updated);
-      }
-    } catch {
       const updated: ServiceBooking = {
         ...cancellingBooking,
         status: 'Cancelled',
         cancellationReason: cancelReason,
       };
-      onUpdateAppointment?.(updated);
+      await onUpdateAppointment?.(updated);
     } finally {
       setIsSubmittingCancel(false);
       setCancellingBooking(null);
@@ -189,6 +138,13 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           bookingId: bookingToUse.id,
+          booking: {
+            referenceCode: bookingToUse.referenceCode,
+            serviceTitle: bookingToUse.serviceTitle,
+            clinicName: bookingToUse.clinicName,
+            appointmentDate: bookingToUse.appointmentDate,
+            timeSlot: bookingToUse.timeSlot,
+          },
           channel: reminderChannel,
           leadTime: reminderLeadTime,
         }),

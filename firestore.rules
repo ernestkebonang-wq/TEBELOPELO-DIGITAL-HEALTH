@@ -1,0 +1,244 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Auth & Identity Helpers ----
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function getUserRole() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'client';
+    }
+
+    function isStaff() {
+      return isSignedIn() && (getUserRole() == 'staff' || getUserRole() == 'admin');
+    }
+
+    // ---- Primitive Validation Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // ---- Validation Blueprints (anti-update-gap) ----
+    function isValidUserProfile(data, isCreate) {
+      let allowedKeys = ['uid', 'role', 'displayName', 'isAnonymous', 'preferredLanguage', 'email', 'createdAt'];
+      let requiredKeys = ['uid', 'role', 'isAnonymous', 'createdAt'];
+      return data.uid == request.auth.uid
+        && (!isCreate || (data.keys().hasAll(requiredKeys) && data.keys().hasOnly(allowedKeys)))
+        && data.role in ['client', 'staff', 'admin']
+        && data.isAnonymous is bool
+        && isBoundedString(data.createdAt, 1, 64)
+        && isOptionalBoundedString(data, 'displayName', 100)
+        && isOptionalBoundedString(data, 'email', 150)
+        && (!('preferredLanguage' in data) || data.preferredLanguage in ['en', 'tn']);
+    }
+
+    function isValidAppointment(data, isCreate) {
+      let allowedKeys = [
+        'id', 'userId', 'referenceCode', 'serviceId', 'serviceTitle',
+        'clinicId', 'clinicName', 'clinicAddress', 'appointmentDate',
+        'timeSlot', 'clientInitialsOrAlias', 'contactMethod', 'contactValue',
+        'status', 'rescheduledFrom', 'cancellationReason', 'notes',
+        'createdAt', 'updatedAt'
+      ];
+      let requiredKeys = [
+        'id', 'userId', 'referenceCode', 'serviceId', 'serviceTitle',
+        'clinicId', 'clinicName', 'appointmentDate', 'timeSlot',
+        'status', 'createdAt'
+      ];
+      return (!isCreate || (
+          data.keys().hasAll(requiredKeys)
+          && data.keys().hasOnly(allowedKeys)
+          && data.userId == request.auth.uid
+        ))
+        && isBoundedString(data.id, 1, 128)
+        && isBoundedString(data.referenceCode, 1, 32)
+        && isBoundedString(data.serviceId, 1, 64)
+        && isBoundedString(data.serviceTitle, 1, 160)
+        && isBoundedString(data.clinicId, 1, 64)
+        && isBoundedString(data.clinicName, 1, 160)
+        && isOptionalBoundedString(data, 'clinicAddress', 256)
+        && isBoundedString(data.appointmentDate, 1, 64)
+        && isBoundedString(data.timeSlot, 1, 64)
+        && isOptionalBoundedString(data, 'clientInitialsOrAlias', 64)
+        && (!('contactMethod' in data) || data.contactMethod in ['sms', 'whatsapp', 'call', 'anonymous_code'])
+        && isOptionalBoundedString(data, 'contactValue', 128)
+        && data.status in ['Requested', 'Confirmed', 'Scheduled', 'Rescheduled', 'Cancelled', 'Completed']
+        && isOptionalBoundedString(data, 'rescheduledFrom', 128)
+        && isOptionalBoundedString(data, 'cancellationReason', 256)
+        && isOptionalBoundedString(data, 'notes', 500)
+        && isBoundedString(data.createdAt, 1, 64)
+        && isOptionalBoundedString(data, 'updatedAt', 64);
+    }
+
+    function isValidEscalation(data, isCreate) {
+      let allowedKeys = [
+        'id', 'userId', 'timestamp', 'triggerPhrase', 'language', 'status',
+        'flag', 'assignedStaff', 'sessionSummary', 'resolutionNotes',
+        'slaCreatedAt', 'slaAcknowledgedAt', 'slaThresholdMs', 'channel', 'updatedAt'
+      ];
+      let requiredKeys = [
+        'id', 'userId', 'timestamp', 'triggerPhrase', 'language', 'status',
+        'flag', 'slaCreatedAt', 'slaThresholdMs', 'channel'
+      ];
+      return (!isCreate || (
+          data.keys().hasAll(requiredKeys)
+          && data.keys().hasOnly(allowedKeys)
+          && data.userId == request.auth.uid
+        ))
+        && isBoundedString(data.id, 1, 128)
+        && isBoundedString(data.timestamp, 1, 64)
+        && isBoundedString(data.triggerPhrase, 1, 500)
+        && data.language in ['en', 'tn']
+        && data.status in ['ALERT_DISPATCHED', 'STAFF_ACKNOWLEDGED', 'CLINICAL_DISPATCH', 'RESOLVED']
+        && isBoundedString(data.flag, 1, 64)
+        && isOptionalBoundedString(data, 'assignedStaff', 128)
+        && isOptionalBoundedString(data, 'sessionSummary', 1000)
+        && isOptionalBoundedString(data, 'resolutionNotes', 1000)
+        && data.slaCreatedAt is number
+        && (!('slaAcknowledgedAt' in data) || data.slaAcknowledgedAt is number)
+        && data.slaThresholdMs is number
+        && data.channel in ['Web Widget', 'WhatsApp API Bridge']
+        && isOptionalBoundedString(data, 'updatedAt', 64);
+    }
+
+    function isValidReferral(data, isCreate) {
+      let allowedKeys = [
+        'id', 'userId', 'referralCode', 'serviceTitle', 'clinicName',
+        'clinicAddress', 'issuedDate', 'validUntil', 'status', 'referralType'
+      ];
+      let requiredKeys = [
+        'id', 'userId', 'referralCode', 'serviceTitle', 'clinicName',
+        'issuedDate', 'validUntil', 'status'
+      ];
+      return (!isCreate || (
+          data.keys().hasAll(requiredKeys)
+          && data.keys().hasOnly(allowedKeys)
+          && (data.userId == request.auth.uid || isStaff())
+        ))
+        && isBoundedString(data.id, 1, 128)
+        && isBoundedString(data.referralCode, 1, 64)
+        && isBoundedString(data.serviceTitle, 1, 160)
+        && isBoundedString(data.clinicName, 1, 160)
+        && isOptionalBoundedString(data, 'clinicAddress', 256)
+        && isBoundedString(data.issuedDate, 1, 64)
+        && isBoundedString(data.validUntil, 1, 64)
+        && data.status in ['Active', 'Redeemed', 'Pending', 'Expired']
+        && (!('referralType' in data) || data.referralType in ['Clinical Linkage', 'Lab Fast-Track', 'Specialist Consultation']);
+    }
+
+    function isValidAuditLog(data) {
+      let allowedKeys = ['id', 'userId', 'timestamp', 'category', 'dpaComplianceClause', 'actor', 'action', 'details'];
+      let requiredKeys = ['id', 'userId', 'timestamp', 'category', 'dpaComplianceClause', 'actor', 'action', 'details'];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && data.userId == request.auth.uid
+        && isBoundedString(data.id, 1, 128)
+        && isBoundedString(data.timestamp, 1, 64)
+        && data.category in ['SAFETY_ESCALATION', 'DATA_PROTECTION', 'HUMAN_HANDOVER', 'APPOINTMENT']
+        && isBoundedString(data.dpaComplianceClause, 1, 256)
+        && isBoundedString(data.actor, 1, 128)
+        && isBoundedString(data.action, 1, 160)
+        && isBoundedString(data.details, 1, 1000);
+    }
+
+    // ---- Connection Test Document ----
+    match /test/connection {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ---- Users Collection ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isStaff());
+      allow list: if isStaff();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && request.resource.data.role in ['client', 'staff']
+        && isValidUserProfile(request.resource.data, true);
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(request.resource.data, false)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'preferredLanguage']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // ---- Appointments Collection ----
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
+      allow create: if isValidId(appointmentId)
+        && isSignedIn()
+        && isValidAppointment(request.resource.data, true);
+      allow update: if isValidId(appointmentId)
+        && isSignedIn()
+        && (resource.data.userId == request.auth.uid || isStaff())
+        && request.resource.data.userId == resource.data.userId
+        && isValidAppointment(request.resource.data, false)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'appointmentDate', 'timeSlot', 'clinicId', 'clinicName', 'clinicAddress',
+          'status', 'rescheduledFrom', 'cancellationReason', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(appointmentId) && isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
+    }
+
+    // ---- Escalations Collection (Staff & System Triage) ----
+    match /escalations/{escalationId} {
+      allow get: if isValidId(escalationId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(escalationId)
+        && isSignedIn()
+        && request.resource.data.status == 'ALERT_DISPATCHED'
+        && isValidEscalation(request.resource.data, true);
+      allow update: if isValidId(escalationId)
+        && isStaff()
+        && request.resource.data.userId == resource.data.userId
+        && isValidEscalation(request.resource.data, false)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'assignedStaff', 'slaAcknowledgedAt', 'resolutionNotes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(escalationId) && isStaff();
+    }
+
+    // ---- Referrals Collection ----
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
+      allow create: if isValidId(referralId)
+        && isSignedIn()
+        && isValidReferral(request.resource.data, true);
+      allow update: if isValidId(referralId)
+        && isStaff()
+        && request.resource.data.userId == resource.data.userId
+        && isValidReferral(request.resource.data, false)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(referralId) && isStaff();
+    }
+
+    // ---- Audit Logs Collection (Immutable DPA Log) ----
+    match /auditLogs/{auditId} {
+      allow get: if isValidId(auditId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(auditId)
+        && isSignedIn()
+        && isValidAuditLog(request.resource.data);
+      allow update, delete: if false;
+    }
+  }
+}
